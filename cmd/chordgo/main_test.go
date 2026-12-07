@@ -79,6 +79,24 @@ func TestEditorHandlerServesLivePreview(t *testing.T) {
 		!strings.Contains(pageBody, `button.hidden = directive.test(source.value)`) ||
 		!strings.Contains(pageBody, `source.setSelectionRange(cursor, cursor)`) ||
 		!strings.Contains(pageBody, `<button id="print"`) ||
+		!strings.Contains(pageBody, `<select id="font-selector">`) ||
+		!strings.Contains(pageBody, `>Arial</option>`) ||
+		!strings.Contains(pageBody, `>Segoe UI</option>`) ||
+		!strings.Contains(pageBody, `>Lucida Sans</option>`) ||
+		!strings.Contains(pageBody, `>Source Sans Pro</option>`) ||
+		!strings.Contains(pageBody, `>Source Sans 3</option>`) ||
+		!strings.Contains(pageBody, `>Noto Sans</option>`) ||
+		!strings.Contains(pageBody, `>Edwin</option>`) ||
+		!strings.Contains(pageBody, `<select id="font-size-selector">`) ||
+		!strings.Contains(pageBody, `<option value="12pt" selected>12 pt</option>`) ||
+		!strings.Contains(pageBody, `var(--preview-font-size, 12pt)`) ||
+		!strings.Contains(pageBody, `preview.style.setProperty("--preview-font-size", fontSizeSelector.value)`) ||
+		!strings.Contains(pageBody, `fonts.googleapis.com/css2?family=Noto+Sans`) ||
+		!strings.Contains(pageBody, `font-family: Edwin;`) ||
+		!strings.Contains(pageBody, `MuseScoreFonts/Edwin@main/Edwin-Roman.otf`) ||
+		!strings.Contains(pageBody, `MuseScoreFonts/Edwin@main/Edwin-Bold.otf`) ||
+		!strings.Contains(pageBody, `var(--preview-font, Arial, Helvetica, sans-serif)`) ||
+		!strings.Contains(pageBody, `preview.style.setProperty("--preview-font", fontSelector.value)`) ||
 		!strings.Contains(pageBody, `printButton.addEventListener("click", () => window.print())`) ||
 		!strings.Contains(pageBody, `https://unpkg.com/htmx.org@2.0.4`) ||
 		strings.Contains(pageBody, "<iframe") ||

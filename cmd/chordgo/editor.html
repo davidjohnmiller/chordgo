@@ -5,7 +5,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ChordGo Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&family=Source+Sans+3:wght@400;700&display=swap" rel="stylesheet">
   <style>
+    @font-face {
+      font-family: Edwin;
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("https://cdn.jsdelivr.net/gh/MuseScoreFonts/Edwin@main/Edwin-Roman.otf") format("opentype");
+    }
+
+    @font-face {
+      font-family: Edwin;
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("https://cdn.jsdelivr.net/gh/MuseScoreFonts/Edwin@main/Edwin-Bold.otf") format("opentype");
+    }
+
     * {
       box-sizing: border-box;
     }
@@ -50,6 +70,21 @@
       margin-bottom: .5rem;
     }
 
+    #preview-toolbar {
+      align-items: center;
+      display: flex;
+      gap: .5rem;
+      margin-bottom: .5rem;
+    }
+
+    #preview-toolbar button {
+      margin-bottom: 0;
+    }
+
+    #preview-toolbar label {
+      margin: 0;
+    }
+
     #source-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -84,7 +119,7 @@
 
     #preview .sheet {
       color: #111;
-      font: 11pt/1.4 Arial, Helvetica, sans-serif;
+      font: var(--preview-font-size, 12pt)/1.4 var(--preview-font, Arial, Helvetica, sans-serif);
       margin: 0 auto;
       max-width: 48rem;
     }
@@ -241,7 +276,7 @@
       }
 
       #preview .sheet {
-        font-size: 12pt;
+        font-size: var(--preview-font-size, 12pt);
         max-width: none;
       }
 
@@ -289,7 +324,29 @@
     </section>
     <section>
       <label>Formatted</label>
-      <button id="print" type="button">Print</button>
+      <div id="preview-toolbar">
+        <button id="print" type="button">Print</button>
+        <label for="font-selector">Font</label>
+        <select id="font-selector">
+          <option value="Arial, Helvetica, sans-serif">Arial</option>
+          <option value="&quot;Segoe UI&quot;, sans-serif">Segoe UI</option>
+          <option value="&quot;Lucida Sans&quot;, sans-serif">Lucida Sans</option>
+          <option value="&quot;Source Sans Pro&quot;, sans-serif">Source Sans Pro</option>
+          <option value="&quot;Source Sans 3&quot;, sans-serif">Source Sans 3</option>
+          <option value="&quot;Noto Sans&quot;, sans-serif">Noto Sans</option>
+          <option value="Edwin, Georgia, serif">Edwin</option>
+        </select>
+        <label for="font-size-selector">Font size</label>
+        <select id="font-size-selector">
+          <option value="8pt">8 pt</option>
+          <option value="9pt">9 pt</option>
+          <option value="10pt">10 pt</option>
+          <option value="11pt">11 pt</option>
+          <option value="12pt" selected>12 pt</option>
+          <option value="14pt">14 pt</option>
+          <option value="16pt">16 pt</option>
+        </select>
+      </div>
       <div id="preview" aria-live="polite"></div>
       <pre id="error" role="alert"></pre>
     </section>
@@ -299,6 +356,9 @@
     const fixButton = document.querySelector("#fix");
     const saveButton = document.querySelector("#save");
     const printButton = document.querySelector("#print");
+    const fontSelector = document.querySelector("#font-selector");
+    const fontSizeSelector = document.querySelector("#font-size-selector");
+    const preview = document.querySelector("#preview");
     const metadataButtons = document.querySelectorAll("[data-metadata]");
     const error = document.querySelector("#error");
     function updateMetadataButtons() {
@@ -338,6 +398,19 @@
       setTimeout(() => URL.revokeObjectURL(url), 0);
     });
     printButton.addEventListener("click", () => window.print());
+    fontSelector.addEventListener("change", () => {
+      preview.style.setProperty("--preview-font", fontSelector.value);
+      const relayout = () => window.chordgoLayoutChords?.();
+      if (document.fonts) {
+        document.fonts.load(`11pt ${fontSelector.value}`).then(relayout);
+      } else {
+        relayout();
+      }
+    });
+    fontSizeSelector.addEventListener("change", () => {
+      preview.style.setProperty("--preview-font-size", fontSizeSelector.value);
+      window.chordgoLayoutChords?.();
+    });
     metadataButtons.forEach(button => {
       button.addEventListener("click", () => {
         const directive = "{" + button.dataset.metadata + ": }";
