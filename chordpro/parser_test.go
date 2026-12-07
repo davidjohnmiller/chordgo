@@ -76,6 +76,56 @@ func TestRenderHTMLIncludesPrintLayoutAndEscapesInput(t *testing.T) {
 	}
 }
 
+func TestRenderHTMLOrdersMetadataAndPlacesCopyrightLast(t *testing.T) {
+	doc, err := Parse(strings.NewReader(
+		"{copyright: 2026 Example}\n" +
+			"{capo: 4}\n" +
+			"{lyricist: Lyric Writer}\n" +
+			"{tempo: 100}\n" +
+			"{artist: Performer}\n" +
+			"{title: Song}\n" +
+			"{composer: Song Writer}\n" +
+			"{time: 4/4}\n" +
+			"{key: B}\n" +
+			"[B]Lyrics\n",
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var page bytes.Buffer
+	if err := RenderHTML(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	got := page.String()
+	lines := []string{
+		"<h1>Song</h1>",
+		`<p class="credits artist">Artist: Performer | Composer: Song Writer | Lyricist: Lyric Writer</p>`,
+		`<p class="metadata">Key: B | Tempo: 100 | Capo: 4 | Time: 4/4</p>`,
+		"<section class=\"song-body\">",
+		"</section>",
+		"<footer class=\"copyright\">© 2026 Example</footer>",
+	}
+	lastIndex := -1
+	for _, line := range lines {
+		index := strings.Index(got, line)
+		if index <= lastIndex {
+			t.Fatalf("HTML does not place %q in the required order:\n%s", line, got)
+		}
+		lastIndex = index
+	}
+	for _, directive := range []string{
+		"{copyright: 2026 Example}",
+		"{capo: 4}",
+		"{lyricist: Lyric Writer}",
+		"{composer: Song Writer}",
+	} {
+		if strings.Contains(got, directive) {
+			t.Errorf("metadata directive %q was rendered in the song body", directive)
+		}
+	}
+}
+
 func TestParseReportsOversizedLine(t *testing.T) {
 	input := strings.NewReader(strings.Repeat("x", 70*1024))
 	if _, err := Parse(input); err == nil || !strings.Contains(err.Error(), "read line 1") {

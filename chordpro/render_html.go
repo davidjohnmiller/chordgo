@@ -19,9 +19,13 @@ body {
 .sheet { margin: 0 auto; max-width: 48rem; }
 h1 { font-size: 1.7em; line-height: 1.15; margin: 0 0 .15em; }
 h2 { font-size: 1.1em; line-height: 1.2; margin: 0 0 .35em; }
-.artist, .metadata { margin: .15em 0; }
+.artist, .credits, .metadata { margin: .15em 0; }
 .metadata { color: #444; font-size: .9em; }
+.title-line { align-items: baseline; display: flex; flex-wrap: wrap; gap: .5em; }
+.title-line h1, .title-line h2 { margin: 0; }
+.subtitle { color: #444; }
 .song-body { margin-top: 1.2em; }
+.copyright { font-size: .85em; margin: 1.2em 0 0; text-align: center; }
 .staff { break-inside: avoid; page-break-inside: avoid; margin: 0 0 .15em; }
 .chord-row {
   align-items: flex-end;
@@ -49,6 +53,7 @@ h2 { font-size: 1.1em; line-height: 1.2; margin: 0 0 .35em; }
   body { font-size: 10.5pt; }
   .sheet { max-width: none; }
   .staff { orphans: 2; widows: 2; }
+  .copyright { break-inside: avoid; page-break-inside: avoid; }
   a { color: inherit; text-decoration: none; }
 }
 </style>`
@@ -129,22 +134,34 @@ func RenderHTMLFragment(output io.Writer, doc *Document) error {
 }
 
 func writeHTMLContent(page *strings.Builder, doc *Document) {
-	page.WriteString("<header>\n")
+	headerValues := make(map[string][]string)
 	for _, element := range doc.Elements {
 		if element.Type != DirectiveLine {
 			continue
 		}
 		switch element.Name {
 		case "title", "t":
-			fmt.Fprintf(page, "<h1>%s</h1>\n", html.EscapeString(element.Value))
+			headerValues["title"] = append(headerValues["title"], element.Value)
 		case "subtitle", "st":
-			fmt.Fprintf(page, "<h2>%s</h2>\n", html.EscapeString(element.Value))
-		case "artist":
-			fmt.Fprintf(page, "<p class=\"artist\">%s</p>\n", html.EscapeString(element.Value))
-		case "key", "tempo", "time":
-			fmt.Fprintf(page, "<p class=\"metadata\">%s: %s</p>\n", metadataLabel(element.Name), html.EscapeString(element.Value))
+			headerValues["subtitle"] = append(headerValues["subtitle"], element.Value)
+		case "artist", "composer", "lyricist", "key", "tempo", "capo", "time", "copyright":
+			headerValues[element.Name] = append(headerValues[element.Name], element.Value)
 		}
 	}
+
+	page.WriteString("<header>\n")
+	if titles := headerValues["title"]; len(titles) > 0 || len(headerValues["subtitle"]) > 0 {
+		page.WriteString("<div class=\"title-line\">\n")
+		if len(titles) > 0 {
+			fmt.Fprintf(page, "<h1>%s</h1>\n", html.EscapeString(titles[0]))
+		}
+		if subtitles := headerValues["subtitle"]; len(subtitles) > 0 {
+			fmt.Fprintf(page, "<h2 class=\"subtitle\">%s</h2>\n", html.EscapeString(strings.Join(subtitles, " | ")))
+		}
+		page.WriteString("</div>\n")
+	}
+	writeHTMLMetadataLine(page, headerValues, []string{"artist", "composer", "lyricist"}, "credits artist")
+	writeHTMLMetadataLine(page, headerValues, []string{"key", "tempo", "capo", "time"}, "metadata")
 	page.WriteString("</header>\n<section class=\"song-body\">\n")
 	sectionOpen := false
 	for _, element := range doc.Elements {
@@ -154,7 +171,7 @@ func writeHTMLContent(page *strings.Builder, doc *Document) {
 		case TextLine:
 			writeHTMLLine(page, element.Tokens)
 		case DirectiveLine:
-			if isHeaderDirective(element.Name) {
+			if isHTMLHeaderDirective(element.Name) {
 				continue
 			}
 			if isSectionEndDirective(element.Name) {
@@ -179,6 +196,43 @@ func writeHTMLContent(page *strings.Builder, doc *Document) {
 		page.WriteString("</div>\n")
 	}
 	page.WriteString("</section>\n")
+	copyrights := make([]string, 0, len(headerValues["copyright"]))
+	for _, value := range headerValues["copyright"] {
+		if strings.TrimSpace(value) != "" {
+			copyrights = append(copyrights, strings.TrimSpace(value))
+		}
+	}
+	if len(copyrights) > 0 {
+		copyright := strings.Join(copyrights, " | ")
+		if !strings.HasPrefix(strings.TrimSpace(copyright), "©") {
+			copyright = "© " + copyright
+		}
+		fmt.Fprintf(page, "<footer class=\"copyright\">%s</footer>\n", html.EscapeString(copyright))
+	}
+}
+
+func isHTMLHeaderDirective(name string) bool {
+	if isHeaderDirective(name) {
+		return true
+	}
+	switch name {
+	case "composer", "lyricist", "capo", "copyright":
+		return true
+	default:
+		return false
+	}
+}
+
+func writeHTMLMetadataLine(page *strings.Builder, values map[string][]string, names []string, class string) {
+	items := make([]string, 0)
+	for _, name := range names {
+		for _, value := range values[name] {
+			items = append(items, metadataLabel(name)+": "+value)
+		}
+	}
+	if len(items) > 0 {
+		fmt.Fprintf(page, "<p class=\"%s\">%s</p>\n", class, html.EscapeString(strings.Join(items, " | ")))
+	}
 }
 
 func isSectionStartDirective(name string) bool {
@@ -207,6 +261,14 @@ func metadataLabel(name string) string {
 		return "Tempo"
 	case "time":
 		return "Time"
+	case "capo":
+		return "Capo"
+	case "artist":
+		return "Artist"
+	case "composer":
+		return "Composer"
+	case "lyricist":
+		return "Lyricist"
 	default:
 		return name
 	}

@@ -17,10 +17,11 @@ input. Supported syntax currently includes inline chords such as `[Am]`,
 metadata directives such as `{title: Song}` and `{artist: Name}`, chorus and
 verse section markers, and comments. Plain text is the default output format.
 Use `-format html` for a self-contained HTML document with print styles; the
-browser measures lyric positions using the selected proportional font and
-places chord labels above them. Unknown directives are preserved in both
-outputs. PDF, configuration, transposition, and the broader ChordPro feature
-set are not implemented yet.
+header groups the title, credits, and key/tempo/capo metadata into fixed rows,
+and copyright metadata appears after the song. The browser measures lyric
+positions using the selected proportional font and places chord labels above
+them. Unknown directives are preserved in both outputs. PDF, configuration,
+transposition, and the broader ChordPro feature set are not implemented yet.
 
 Use `-fix` to convert standalone `Intro`, `Verse [number]`, `Pre-Chorus
 [number]`, `Half-Chorus`, `Chorus`, and `Tag` headings into section start/end

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChordGo Live</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      color: #172033;
+      font: 16px/1.5 system-ui, sans-serif;
+      margin: 0;
+    }
+
+    header {
+      border-bottom: 1px solid #d5dbe5;
+      padding: .8rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      margin: 0;
+    }
+
+    main {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: 1fr 1fr;
+      height: calc(100vh - 3.8rem);
+      padding: 1rem;
+    }
+
+    main>section {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    label {
+      font-weight: 600;
+      margin-bottom: .4rem;
+    }
+
+    button {
+      align-self: flex-start;
+      margin-bottom: .5rem;
+    }
+
+    #source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .35rem;
+      margin-bottom: .5rem;
+    }
+
+    #source-toolbar button {
+      margin-bottom: 0;
+    }
+
+    textarea,
+    #preview {
+      border: 1px solid #aeb8c8;
+      border-radius: .35rem;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    textarea {
+      font: 14px/1.5 ui-monospace, monospace;
+      padding: .75rem;
+      resize: none;
+    }
+
+    #preview {
+      background: white;
+      overflow: auto;
+      padding: 1.5rem;
+    }
+
+    #preview .sheet {
+      color: #111;
+      font: 11pt/1.4 Arial, Helvetica, sans-serif;
+      margin: 0 auto;
+      max-width: 48rem;
+    }
+
+    #preview header {
+      border: 0;
+      padding: 0;
+    }
+
+    #preview h1 {
+      font-size: 1.7em;
+      line-height: 1.15;
+      margin: 0 0 .15em;
+    }
+
+    #preview h2 {
+      font-size: 1.1em;
+      line-height: 1.2;
+      margin: 0 0 .35em;
+    }
+
+    #preview .title-line {
+      align-items: baseline;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5em;
+    }
+
+    #preview .title-line h1,
+    #preview .title-line h2 {
+      margin: 0;
+    }
+
+    #preview .subtitle {
+      color: #444;
+    }
+
+    #preview .artist,
+    #preview .metadata {
+      margin: .15em 0;
+    }
+
+    #preview .metadata {
+      color: #444;
+      font-size: .9em;
+    }
+
+    #preview .song-body {
+      margin-top: 1.2em;
+    }
+
+    #preview .copyright {
+      font-size: .85em;
+      margin: 1.2em 0 0;
+      text-align: center;
+    }
+
+    #preview .staff {
+      break-inside: avoid;
+      margin: 0 0 .15em;
+    }
+
+    #preview .chord-row {
+      align-items: flex-end;
+      display: flex;
+      font-size: .86em;
+      font-weight: 700;
+      gap: .75em;
+      line-height: 1.1;
+      min-height: 1.3em;
+      white-space: nowrap;
+    }
+
+    #preview .staff.laid-out .chord-row {
+      display: block;
+      position: relative;
+    }
+
+    #preview .staff.laid-out .chord {
+      position: absolute;
+    }
+
+    #preview .chord {
+      color: #111;
+    }
+
+    #preview .lyric {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    #preview .song-section {
+      break-inside: avoid;
+    }
+
+    #preview .section {
+      break-after: avoid;
+      margin: .85em 0 .25em;
+    }
+
+    #preview .comment,
+    #preview .directive {
+      margin: .3em 0;
+    }
+
+    #preview .comment {
+      font-style: italic;
+    }
+
+    #preview .spacer {
+      height: .45em;
+    }
+
+    #error {
+      color: #a32121;
+      margin: .4rem 0 0;
+      white-space: pre-wrap;
+    }
+
+    @media (max-width: 700px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+        height: calc(100vh - 3.8rem);
+      }
+    }
+
+    @page {
+      size: A4;
+      margin: 10mm;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+
+      #preview,
+      #preview * {
+        visibility: visible;
+      }
+
+      #preview {
+        border: 0;
+        border-radius: 0;
+        display: block;
+        height: auto;
+        overflow: visible;
+        position: absolute;
+        left: 0;
+        top: 0;
+        padding: 0;
+        width: 100%;
+      }
+
+      #preview .sheet {
+        font-size: 12pt;
+        max-width: none;
+      }
+
+      #preview .staff {
+        orphans: 2;
+        widows: 2;
+      }
+
+      #preview .copyright {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      #preview a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+
+<body>
+  <header>
+    <h1>ChordGo Live</h1>
+  </header>
+  <main>
+    <section>
+      <label for="source">ChordPro</label>
+      <div id="source-toolbar">
+        <button id="fix" type="button">Fix Headings</button>
+        <button type="button" data-metadata="title">Add Title</button>
+        <button type="button" data-metadata="composer">Add Composer</button>
+        <button type="button" data-metadata="copyright">Add Copyright</button>
+        <button type="button" data-metadata="key">Add Key</button>
+        <button type="button" data-metadata="tempo">Add Tempo</button>
+        <button type="button" data-metadata="capo">Add Capo</button>
+      </div>
+      <textarea id="source" name="source" spellcheck="false" hx-post="/render"
+        hx-trigger="input changed delay:120ms, load" hx-target="#preview" hx-swap="innerHTML">{title: Untitled}
+
+[C]Type your [G]song here.
+</textarea>
+    </section>
+    <section>
+      <label>Formatted</label>
+      <button id="print" type="button">Print</button>
+      <div id="preview" aria-live="polite"></div>
+      <pre id="error" role="alert"></pre>
+    </section>
+  </main>
+  <script>
+    const source = document.querySelector("#source");
+    const fixButton = document.querySelector("#fix");
+    const printButton = document.querySelector("#print");
+    const metadataButtons = document.querySelectorAll("[data-metadata]");
+    const error = document.querySelector("#error");
+    function updateMetadataButtons() {
+      metadataButtons.forEach(button => {
+        const name = button.dataset.metadata;
+        const directive = new RegExp("(?:^|\\r?\\n)[ \\t]*\\{[ \\t]*" + name + "[ \\t]*:[^\\r\\n]*\\}", "i");
+        button.hidden = directive.test(source.value);
+      });
+    }
+    source.addEventListener("input", updateMetadataButtons);
+    updateMetadataButtons();
+    document.body.addEventListener("htmx:afterRequest", event => {
+      if (event.detail.elt === source && event.detail.successful) error.textContent = "";
+    });
+    document.body.addEventListener("htmx:responseError", event => {
+      if (event.detail.elt === source) error.textContent = event.detail.xhr.responseText;
+    });
+    printButton.addEventListener("click", () => window.print());
+    metadataButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        const directive = "{" + button.dataset.metadata + ": }";
+        source.value = directive + "\n" + source.value;
+        const cursor = directive.length - 1;
+        source.focus();
+        source.setSelectionRange(cursor, cursor);
+        updateMetadataButtons();
+        htmx.trigger(source, "input");
+      });
+    });
+    fixButton.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/fix", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          body: source.value
+        });
+        const result = await response.text();
+        if (!response.ok) {
+          error.textContent = result;
+          return;
+        }
+        source.value = result;
+        error.textContent = "";
+        htmx.trigger(source, "input");
+      } catch (failure) {
+        error.textContent = failure.message;
+      }
+    });
+  </script>
+</body>
+
+</html>
