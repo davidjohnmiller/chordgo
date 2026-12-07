@@ -76,6 +76,31 @@ func TestRenderHTMLIncludesPrintLayoutAndEscapesInput(t *testing.T) {
 	}
 }
 
+func TestRenderHTMLFormatsChordSymbols(t *testing.T) {
+	doc, err := Parse(strings.NewReader("[F#][Bb][G#m7][B2/D#][C7b9][C<bad>]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var page bytes.Buffer
+	if err := RenderHTML(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	got := page.String()
+	for _, want := range []string{
+		">F♯</span>",
+		">B♭</span>",
+		">G♯m<sup>7</sup></span>",
+		">B<sup>2</sup>/D♯</span>",
+		">C<sup>7</sup>♭<sup>9</sup></span>",
+		">C&lt;bad&gt;</span>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("HTML output does not contain formatted chord %q", want)
+		}
+	}
+}
+
 func TestRenderHTMLOrdersMetadataAndPlacesCopyrightLast(t *testing.T) {
 	doc, err := Parse(strings.NewReader(
 		"{copyright: 2026 Example}\n" +

@@ -281,7 +281,7 @@ func writeHTMLLine(page *strings.Builder, tokens []Token) {
 	hasChords := false
 	for _, token := range tokens {
 		if token.IsChord {
-			fmt.Fprintf(&chords, "<span class=\"chord\" data-offset=\"%d\">%s</span>", offset, html.EscapeString(token.Chord))
+			fmt.Fprintf(&chords, "<span class=\"chord\" data-offset=\"%d\">%s</span>", offset, formatHTMLChord(token.Chord))
 			hasChords = true
 			continue
 		}
@@ -303,6 +303,50 @@ func writeHTMLLine(page *strings.Builder, tokens []Token) {
 	page.WriteString("<div class=\"lyric\">")
 	page.WriteString(lyrics.String())
 	page.WriteString("</div>\n</div>\n")
+}
+
+func formatHTMLChord(chord string) string {
+	var formatted strings.Builder
+	for i := 0; i < len(chord); {
+		switch {
+		case chord[i] == '#':
+			formatted.WriteString("♯")
+			i++
+		case chord[i] == 'b' && isHTMLChordFlat(chord, i):
+			formatted.WriteString("♭")
+			i++
+		case chord[i] == 'b':
+			formatted.WriteString("b")
+			i++
+		case chord[i] >= '0' && chord[i] <= '9':
+			start := i
+			for i < len(chord) && chord[i] >= '0' && chord[i] <= '9' {
+				i++
+			}
+			formatted.WriteString("<sup>")
+			formatted.WriteString(html.EscapeString(chord[start:i]))
+			formatted.WriteString("</sup>")
+		default:
+			start := i
+			for i < len(chord) && chord[i] != '#' && chord[i] != 'b' &&
+				(chord[i] < '0' || chord[i] > '9') {
+				i++
+			}
+			formatted.WriteString(html.EscapeString(chord[start:i]))
+		}
+	}
+	return formatted.String()
+}
+
+func isHTMLChordFlat(chord string, index int) bool {
+	if index+1 < len(chord) && chord[index+1] >= '0' && chord[index+1] <= '9' {
+		return true
+	}
+	if index == 1 || (index > 1 && chord[index-2] == '/') {
+		note := chord[index-1]
+		return note >= 'A' && note <= 'G' || note >= 'a' && note <= 'g'
+	}
+	return false
 }
 
 func writeHTMLDirective(page *strings.Builder, element Element) {
