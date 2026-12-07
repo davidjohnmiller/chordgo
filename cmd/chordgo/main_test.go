@@ -59,26 +59,28 @@ func TestEditorHandlerServesLivePreview(t *testing.T) {
 
 	page := httptest.NewRecorder()
 	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	pageBody := strings.ReplaceAll(page.Body.String(), "\r\n", "\n")
 	if page.Code != http.StatusOK ||
-		!strings.Contains(page.Body.String(), `<textarea id="source"`) ||
-		!strings.Contains(page.Body.String(), `hx-post="/render"`) ||
-		!strings.Contains(page.Body.String(), `hx-trigger="input changed delay:120ms, load"`) ||
-		!strings.Contains(page.Body.String(), `<button id="fix"`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="title">Add Title</button>`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="composer">Add Composer</button>`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="copyright">Add Copyright</button>`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="key">Add Key</button>`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="tempo">Add Tempo</button>`) ||
-		!strings.Contains(page.Body.String(), `data-metadata="capo">Add Capo</button>`) ||
-		!strings.Contains(page.Body.String(), `button.hidden = directive.test(source.value)`) ||
-		!strings.Contains(page.Body.String(), `source.setSelectionRange(cursor, cursor)`) ||
-		!strings.Contains(page.Body.String(), `<button id="print"`) ||
-		!strings.Contains(page.Body.String(), `printButton.addEventListener("click", () => window.print())`) ||
-		!strings.Contains(page.Body.String(), `https://unpkg.com/htmx.org@2.0.4`) ||
-		strings.Contains(page.Body.String(), "<iframe") ||
-		!strings.Contains(page.Body.String(), `fetch("/fix"`) ||
-		!strings.Contains(page.Body.String(), "@page { size: A4; margin: 0; }") ||
-		!strings.Contains(page.Body.String(), "body > header, main > section:first-child, main > section:last-child > label, #error { display: none; }") {
+		!strings.Contains(pageBody, `<textarea id="source"`) ||
+		!strings.Contains(pageBody, `hx-post="/render"`) ||
+		!strings.Contains(pageBody, `hx-trigger="input changed delay:120ms, load"`) ||
+		!strings.Contains(pageBody, `<button id="fix"`) ||
+		!strings.Contains(pageBody, `data-metadata="title">Add Title</button>`) ||
+		!strings.Contains(pageBody, `data-metadata="composer">Add Composer</button>`) ||
+		!strings.Contains(pageBody, `data-metadata="copyright">Add Copyright</button>`) ||
+		!strings.Contains(pageBody, `data-metadata="key">Add Key</button>`) ||
+		!strings.Contains(pageBody, `data-metadata="tempo">Add Tempo</button>`) ||
+		!strings.Contains(pageBody, `data-metadata="capo">Add Capo</button>`) ||
+		!strings.Contains(pageBody, `button.hidden = directive.test(source.value)`) ||
+		!strings.Contains(pageBody, `source.setSelectionRange(cursor, cursor)`) ||
+		!strings.Contains(pageBody, `<button id="print"`) ||
+		!strings.Contains(pageBody, `printButton.addEventListener("click", () => window.print())`) ||
+		!strings.Contains(pageBody, `https://unpkg.com/htmx.org@2.0.4`) ||
+		strings.Contains(pageBody, "<iframe") ||
+		!strings.Contains(pageBody, `fetch("/fix"`) ||
+		!strings.Contains(pageBody, "@page {\n      size: A4;\n      margin: 10mm;\n    }") ||
+		!strings.Contains(pageBody, "body * {\n        visibility: hidden;\n      }") ||
+		!strings.Contains(pageBody, "#preview,\n      #preview * {\n        visibility: visible;\n      }") {
 		t.Fatalf("unexpected editor page response: %d %q", page.Code, page.Body.String())
 	}
 
