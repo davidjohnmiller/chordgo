@@ -1,0 +1,217 @@
+package chordpro
+
+import (
+	"fmt"
+	"html"
+	"io"
+	"strings"
+)
+
+const htmlStyles = `<style>
+@page { size: auto; margin: 16mm; }
+* { box-sizing: border-box; }
+body {
+  color: #111;
+  background: #fff;
+  font: 11pt/1.4 Arial, Helvetica, sans-serif;
+  margin: 0;
+}
+.sheet { margin: 0 auto; max-width: 48rem; }
+h1 { font-size: 1.7em; line-height: 1.15; margin: 0 0 .15em; }
+h2 { font-size: 1.1em; line-height: 1.2; margin: 0 0 .35em; }
+.artist, .metadata { margin: .15em 0; }
+.metadata { color: #444; font-size: .9em; }
+.song-body { margin-top: 1.2em; }
+.staff { break-inside: avoid; page-break-inside: avoid; margin: 0 0 .15em; }
+.chord-row {
+  align-items: flex-end;
+  display: flex;
+  font-size: .86em;
+  font-weight: 700;
+  gap: .75em;
+  line-height: 1.1;
+  min-height: 1.3em;
+  white-space: nowrap;
+}
+.chord { color: #111; }
+.staff.laid-out .chord-row { display: block; position: relative; }
+.staff.laid-out .chord { position: absolute; }
+.lyric { overflow-wrap: anywhere; white-space: pre-wrap; }
+.section { break-after: avoid; page-break-after: avoid; margin: .85em 0 .25em; }
+.comment, .directive { margin: .3em 0; }
+.comment { font-style: italic; }
+.spacer { height: .45em; }
+@media screen {
+  body { padding: 2rem; }
+}
+@media print {
+  body { font-size: 10.5pt; }
+  .sheet { max-width: none; }
+  .staff { orphans: 2; widows: 2; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>`
+
+const htmlLayoutScript = `<script>
+(() => {
+  const layoutChords = () => {
+    for (const staff of document.querySelectorAll(".staff")) {
+      const lyric = staff.querySelector(".lyric");
+      const row = staff.querySelector(".chord-row");
+      if (!lyric || !row) continue;
+
+      const text = lyric.firstChild;
+      const lyricRect = lyric.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const rightByLine = new Map();
+      staff.classList.add("laid-out");
+
+      for (const chord of row.querySelectorAll(".chord")) {
+        let x = 0;
+        let top = 0;
+        const offset = Number(chord.dataset.offset);
+        if (text && Number.isFinite(offset)) {
+          const range = document.createRange();
+          range.setStart(text, Math.min(Math.max(offset, 0), text.length));
+          range.collapse(true);
+          const anchor = range.getBoundingClientRect();
+          x = anchor.left - lyricRect.left;
+          top = anchor.top - rowRect.top - chord.getBoundingClientRect().height;
+        }
+
+        const line = Math.round(top);
+        x = Math.max(x, rightByLine.get(line) || 0);
+        chord.style.left = x + "px";
+        chord.style.top = Math.max(0, top) + "px";
+        rightByLine.set(line, x + chord.getBoundingClientRect().width + 6);
+      }
+    }
+  };
+
+  if (document.fonts) document.fonts.ready.then(layoutChords);
+  else layoutChords();
+  window.addEventListener("load", layoutChords);
+  window.addEventListener("resize", layoutChords);
+  window.addEventListener("beforeprint", layoutChords);
+})();
+</script>`
+
+func RenderHTML(output io.Writer, doc *Document) error {
+	var page strings.Builder
+	title := documentTitle(doc)
+	page.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n")
+	page.WriteString("<meta charset=\"utf-8\">\n")
+	page.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+	page.WriteString("<title>")
+	page.WriteString(html.EscapeString(title))
+	page.WriteString("</title>\n")
+	page.WriteString(htmlStyles)
+	page.WriteString("\n</head>\n<body>\n<main class=\"sheet\">\n<header>\n")
+
+	for _, element := range doc.Elements {
+		if element.Type != DirectiveLine {
+			continue
+		}
+		switch element.Name {
+		case "title", "t":
+			fmt.Fprintf(&page, "<h1>%s</h1>\n", html.EscapeString(element.Value))
+		case "subtitle", "st":
+			fmt.Fprintf(&page, "<h2>%s</h2>\n", html.EscapeString(element.Value))
+		case "artist":
+			fmt.Fprintf(&page, "<p class=\"artist\">%s</p>\n", html.EscapeString(element.Value))
+		case "key", "tempo", "time":
+			fmt.Fprintf(&page, "<p class=\"metadata\">%s: %s</p>\n", metadataLabel(element.Name), html.EscapeString(element.Value))
+		}
+	}
+	page.WriteString("</header>\n<section class=\"song-body\">\n")
+	for _, element := range doc.Elements {
+		switch element.Type {
+		case BlankLine:
+			page.WriteString("<div class=\"spacer\" aria-hidden=\"true\"></div>\n")
+		case TextLine:
+			writeHTMLLine(&page, element.Tokens)
+		case DirectiveLine:
+			if isHeaderDirective(element.Name) {
+				continue
+			}
+			writeHTMLDirective(&page, element)
+		}
+	}
+	page.WriteString("</section>\n</main>\n")
+	page.WriteString(htmlLayoutScript)
+	page.WriteString("\n</body>\n</html>\n")
+	_, err := io.WriteString(output, page.String())
+	return err
+}
+
+func documentTitle(doc *Document) string {
+	for _, element := range doc.Elements {
+		if element.Type == DirectiveLine && (element.Name == "title" || element.Name == "t") {
+			return element.Value
+		}
+	}
+	return "ChordPro"
+}
+
+func metadataLabel(name string) string {
+	switch name {
+	case "key":
+		return "Key"
+	case "tempo":
+		return "Tempo"
+	case "time":
+		return "Time"
+	default:
+		return name
+	}
+}
+
+func writeHTMLLine(page *strings.Builder, tokens []Token) {
+	var lyrics strings.Builder
+	offset := 0
+	var chords strings.Builder
+	hasChords := false
+	for _, token := range tokens {
+		if token.IsChord {
+			fmt.Fprintf(&chords, "<span class=\"chord\" data-offset=\"%d\">%s</span>", offset, html.EscapeString(token.Chord))
+			hasChords = true
+			continue
+		}
+		lyrics.WriteString(html.EscapeString(token.Text))
+		for _, r := range token.Text {
+			offset++
+			if r > 0xFFFF {
+				offset++
+			}
+		}
+	}
+
+	page.WriteString("<div class=\"staff\">\n")
+	if hasChords {
+		page.WriteString("<div class=\"chord-row\" aria-hidden=\"true\">")
+		page.WriteString(chords.String())
+		page.WriteString("</div>\n")
+	}
+	page.WriteString("<div class=\"lyric\">")
+	page.WriteString(lyrics.String())
+	page.WriteString("</div>\n</div>\n")
+}
+
+func writeHTMLDirective(page *strings.Builder, element Element) {
+	switch element.Name {
+	case "start_of_chorus", "soc":
+		page.WriteString("<h2 class=\"section\">Chorus</h2>\n")
+	case "start_of_verse", "sov":
+		page.WriteString("<h2 class=\"section\">Verse</h2>\n")
+	case "comment", "c":
+		fmt.Fprintf(page, "<p class=\"comment\">%s</p>\n", html.EscapeString(element.Value))
+	case "end_of_chorus", "eoc", "end_of_verse", "eov", "new_song", "ns":
+		return
+	default:
+		value := "{" + element.Name + "}"
+		if element.Value != "" {
+			value = "{" + element.Name + ": " + element.Value + "}"
+		}
+		fmt.Fprintf(page, "<p class=\"directive\">%s</p>\n", html.EscapeString(value))
+	}
+}
