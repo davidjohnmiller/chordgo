@@ -92,19 +92,36 @@ func isHeaderDirective(name string) bool {
 func renderDirective(element Element) (string, bool) {
 	switch element.Name {
 	case "start_of_chorus", "soc":
-		return "Chorus:", true
+		return sectionDirectiveTitle(element) + ":", true
 	case "start_of_verse", "sov":
-		return "Verse:", true
+		return sectionDirectiveTitle(element) + ":", true
 	case "comment", "c":
 		return "(" + element.Value + ")", true
 	case "end_of_chorus", "eoc", "end_of_verse", "eov", "new_song", "ns":
 		return "", false
 	default:
+		if strings.HasPrefix(element.Name, "start_of_") {
+			return sectionDirectiveTitle(element) + ":", true
+		}
+		if strings.HasPrefix(element.Name, "end_of_") {
+			return "", false
+		}
 		if element.Value == "" {
 			return "{" + element.Name + "}", true
 		}
 		return "{" + element.Name + ": " + element.Value + "}", true
 	}
+}
+
+func sectionDirectiveTitle(element Element) string {
+	if element.Value != "" {
+		return element.Value
+	}
+	name := strings.ReplaceAll(strings.TrimPrefix(element.Name, "start_of_"), "_", " ")
+	if name == "" {
+		return name
+	}
+	return strings.ToUpper(name[:1]) + name[1:]
 }
 
 func renderTokens(tokens []Token) (chords, lyrics string, hasChords bool) {

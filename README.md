@@ -8,6 +8,8 @@ print-ready HTML rendering.
 
 ```text
 go run ./cmd/chordgo [-format text|html] [-o output] [input.cho|-]
+go run ./cmd/chordgo -fix [-o output] [input.cho|-]
+go run ./cmd/chordgo -serve [-addr 127.0.0.1:8080]
 ```
 
 With no input file, or with `-` as the input path, `chordgo` reads standard
@@ -20,6 +22,11 @@ places chord labels above them. Unknown directives are preserved in both
 outputs. PDF, configuration, transposition, and the broader ChordPro feature
 set are not implemented yet.
 
-This project is an independent Go implementation and does not include code
-from the Perl reference implementation at
-https://github.com/ChordPro/chordpro.
+Use `-fix` to convert standalone `Intro`, `Verse [number]`, `Pre-Chorus
+[number]`, `Half-Chorus`, `Chorus`, and `Tag` headings into section start/end
+directives. The live editor has a matching button.
+
+Use `-serve` to start a local editor with an HTMX live formatted preview,
+without an iframe. It listens on `127.0.0.1:8080` by default; open the printed
+URL in a browser. The editor loads HTMX from unpkg, so a browser internet
+connection is required. Use `-addr` to select another listen address.

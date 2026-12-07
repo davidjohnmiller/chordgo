@@ -59,6 +59,7 @@ func TestRenderHTMLIncludesPrintLayoutAndEscapesInput(t *testing.T) {
 	}
 	got := output.String()
 	for _, want := range []string{
+		"@page { size: A4; margin: 16mm; }",
 		"@media print",
 		"window.addEventListener(\"beforeprint\"",
 		"<title>&lt;Song&gt;</title>",
@@ -79,5 +80,79 @@ func TestParseReportsOversizedLine(t *testing.T) {
 	input := strings.NewReader(strings.Repeat("x", 70*1024))
 	if _, err := Parse(input); err == nil || !strings.Contains(err.Error(), "read line 1") {
 		t.Fatalf("expected scanner error for oversized line, got %v", err)
+	}
+}
+
+func TestFixConvertsSectionHeadingsToDirectives(t *testing.T) {
+	input := "Intro\n[C]Intro\n\nVerse 1\n[G]Verse\nPre-Chorus 2\n[Am]Build\nHalf-Chorus\n[C]Half\nChorus\n[F]Sing\nTag\n[G]Outro"
+	want := "{start_of_intro: Intro}\n[C]Intro\n\n{end_of_intro}\n{start_of_verse: Verse 1}\n[G]Verse\n{end_of_verse}\n{start_of_pre_chorus: Pre-Chorus 2}\n[Am]Build\n{end_of_pre_chorus}\n{start_of_half_chorus: Half-Chorus}\n[C]Half\n{end_of_half_chorus}\n{start_of_chorus}\n[F]Sing\n{end_of_chorus}\n{start_of_tag: Tag}\n[G]Outro\n{end_of_tag}"
+	if got := Fix(input); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestFixLeavesExistingDirectivesAndSimilarLyricsAlone(t *testing.T) {
+	input := "{start_of_chorus}\nREPEAT CHORUS\n[C]The chorus returns\n{end_of_chorus}\n"
+	if got := Fix(input); got != input {
+		t.Fatalf("got %q, want unchanged %q", got, input)
+	}
+}
+
+func TestFixIsIdempotent(t *testing.T) {
+	input := Fix("Intro\n[C]Lyrics\nChorus\n")
+	if got := Fix(input); got != input {
+		t.Fatalf("second fix changed output:\n%s\nwant:\n%s", got, input)
+	}
+}
+
+func TestFixPreservesWindowsLineEndings(t *testing.T) {
+	input := "Verse 1\r\n[C]Lyrics\r\n"
+	want := "{start_of_verse: Verse 1}\r\n[C]Lyrics\r\n{end_of_verse}\r\n"
+	if got := Fix(input); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestFixedCustomSectionsRenderAsHeadings(t *testing.T) {
+	doc, err := Parse(strings.NewReader(Fix("Intro\n[C]Lyrics\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var text bytes.Buffer
+	if err := Render(&text, doc); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text.String(), "Intro:\n") {
+		t.Fatalf("text output does not contain the section heading: %q", text.String())
+	}
+
+	var page bytes.Buffer
+	if err := RenderHTML(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page.String(), `<h2 class="section">Intro</h2>`) {
+		t.Fatalf("HTML output does not contain the section heading: %q", page.String())
+	}
+}
+
+func TestRenderHTMLKeepsSectionsTogetherForPrinting(t *testing.T) {
+	doc, err := Parse(strings.NewReader("{start_of_verse: Verse 1}\n[C]Line one\n[G]Line two\n{end_of_verse}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var page bytes.Buffer
+	if err := RenderHTML(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	got := page.String()
+	if !strings.Contains(got, `.song-section { break-inside: avoid; page-break-inside: avoid; }`) {
+		t.Fatal("print styles do not keep sections together")
+	}
+	want := "<div class=\"song-section\">\n<h2 class=\"section\">Verse 1</h2>"
+	if !strings.Contains(got, want) ||
+		!strings.Contains(got, "</div>\n</section>") {
+		t.Fatalf("section was not grouped with its heading and lines: %q", got)
 	}
 }

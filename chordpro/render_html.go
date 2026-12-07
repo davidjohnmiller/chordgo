@@ -8,7 +8,7 @@ import (
 )
 
 const htmlStyles = `<style>
-@page { size: auto; margin: 16mm; }
+@page { size: A4; margin: 16mm; }
 * { box-sizing: border-box; }
 body {
   color: #111;
@@ -37,6 +37,7 @@ h2 { font-size: 1.1em; line-height: 1.2; margin: 0 0 .35em; }
 .staff.laid-out .chord-row { display: block; position: relative; }
 .staff.laid-out .chord { position: absolute; }
 .lyric { overflow-wrap: anywhere; white-space: pre-wrap; }
+.song-section { break-inside: avoid; page-break-inside: avoid; }
 .section { break-after: avoid; page-break-after: avoid; margin: .85em 0 .25em; }
 .comment, .directive { margin: .3em 0; }
 .comment { font-style: italic; }
@@ -88,11 +89,13 @@ const htmlLayoutScript = `<script>
     }
   };
 
-  if (document.fonts) document.fonts.ready.then(layoutChords);
-  else layoutChords();
-  window.addEventListener("load", layoutChords);
-  window.addEventListener("resize", layoutChords);
-  window.addEventListener("beforeprint", layoutChords);
+  if (!window.chordgoLayoutChords) {
+    window.chordgoLayoutChords = layoutChords;
+    if (document.fonts) document.fonts.ready.then(layoutChords);
+    window.addEventListener("resize", layoutChords);
+    window.addEventListener("beforeprint", layoutChords);
+  }
+  window.chordgoLayoutChords();
 })();
 </script>`
 
@@ -106,42 +109,85 @@ func RenderHTML(output io.Writer, doc *Document) error {
 	page.WriteString(html.EscapeString(title))
 	page.WriteString("</title>\n")
 	page.WriteString(htmlStyles)
-	page.WriteString("\n</head>\n<body>\n<main class=\"sheet\">\n<header>\n")
+	page.WriteString("\n</head>\n<body>\n<main class=\"sheet\">\n")
+	writeHTMLContent(&page, doc)
+	page.WriteString("</main>\n")
+	page.WriteString(htmlLayoutScript)
+	page.WriteString("\n</body>\n</html>\n")
+	_, err := io.WriteString(output, page.String())
+	return err
+}
 
+func RenderHTMLFragment(output io.Writer, doc *Document) error {
+	var fragment strings.Builder
+	fragment.WriteString("<div class=\"sheet\">\n")
+	writeHTMLContent(&fragment, doc)
+	fragment.WriteString("</div>\n")
+	fragment.WriteString(htmlLayoutScript)
+	_, err := io.WriteString(output, fragment.String())
+	return err
+}
+
+func writeHTMLContent(page *strings.Builder, doc *Document) {
+	page.WriteString("<header>\n")
 	for _, element := range doc.Elements {
 		if element.Type != DirectiveLine {
 			continue
 		}
 		switch element.Name {
 		case "title", "t":
-			fmt.Fprintf(&page, "<h1>%s</h1>\n", html.EscapeString(element.Value))
+			fmt.Fprintf(page, "<h1>%s</h1>\n", html.EscapeString(element.Value))
 		case "subtitle", "st":
-			fmt.Fprintf(&page, "<h2>%s</h2>\n", html.EscapeString(element.Value))
+			fmt.Fprintf(page, "<h2>%s</h2>\n", html.EscapeString(element.Value))
 		case "artist":
-			fmt.Fprintf(&page, "<p class=\"artist\">%s</p>\n", html.EscapeString(element.Value))
+			fmt.Fprintf(page, "<p class=\"artist\">%s</p>\n", html.EscapeString(element.Value))
 		case "key", "tempo", "time":
-			fmt.Fprintf(&page, "<p class=\"metadata\">%s: %s</p>\n", metadataLabel(element.Name), html.EscapeString(element.Value))
+			fmt.Fprintf(page, "<p class=\"metadata\">%s: %s</p>\n", metadataLabel(element.Name), html.EscapeString(element.Value))
 		}
 	}
 	page.WriteString("</header>\n<section class=\"song-body\">\n")
+	sectionOpen := false
 	for _, element := range doc.Elements {
 		switch element.Type {
 		case BlankLine:
 			page.WriteString("<div class=\"spacer\" aria-hidden=\"true\"></div>\n")
 		case TextLine:
-			writeHTMLLine(&page, element.Tokens)
+			writeHTMLLine(page, element.Tokens)
 		case DirectiveLine:
 			if isHeaderDirective(element.Name) {
 				continue
 			}
-			writeHTMLDirective(&page, element)
+			if isSectionEndDirective(element.Name) {
+				if sectionOpen {
+					page.WriteString("</div>\n")
+					sectionOpen = false
+				}
+				writeHTMLDirective(page, element)
+				continue
+			}
+			if isSectionStartDirective(element.Name) {
+				if sectionOpen {
+					page.WriteString("</div>\n")
+				}
+				page.WriteString("<div class=\"song-section\">\n")
+				sectionOpen = true
+			}
+			writeHTMLDirective(page, element)
 		}
 	}
-	page.WriteString("</section>\n</main>\n")
-	page.WriteString(htmlLayoutScript)
-	page.WriteString("\n</body>\n</html>\n")
-	_, err := io.WriteString(output, page.String())
-	return err
+	if sectionOpen {
+		page.WriteString("</div>\n")
+	}
+	page.WriteString("</section>\n")
+}
+
+func isSectionStartDirective(name string) bool {
+	return name == "soc" || name == "sov" || strings.HasPrefix(name, "start_of_")
+}
+
+func isSectionEndDirective(name string) bool {
+	return name == "eoc" || name == "eov" || name == "ns" ||
+		strings.HasPrefix(name, "end_of_") || name == "new_song"
 }
 
 func documentTitle(doc *Document) string {
@@ -200,14 +246,21 @@ func writeHTMLLine(page *strings.Builder, tokens []Token) {
 func writeHTMLDirective(page *strings.Builder, element Element) {
 	switch element.Name {
 	case "start_of_chorus", "soc":
-		page.WriteString("<h2 class=\"section\">Chorus</h2>\n")
+		fmt.Fprintf(page, "<h2 class=\"section\">%s</h2>\n", html.EscapeString(sectionDirectiveTitle(element)))
 	case "start_of_verse", "sov":
-		page.WriteString("<h2 class=\"section\">Verse</h2>\n")
+		fmt.Fprintf(page, "<h2 class=\"section\">%s</h2>\n", html.EscapeString(sectionDirectiveTitle(element)))
 	case "comment", "c":
 		fmt.Fprintf(page, "<p class=\"comment\">%s</p>\n", html.EscapeString(element.Value))
 	case "end_of_chorus", "eoc", "end_of_verse", "eov", "new_song", "ns":
 		return
 	default:
+		if strings.HasPrefix(element.Name, "start_of_") {
+			fmt.Fprintf(page, "<h2 class=\"section\">%s</h2>\n", html.EscapeString(sectionDirectiveTitle(element)))
+			return
+		}
+		if strings.HasPrefix(element.Name, "end_of_") {
+			return
+		}
 		value := "{" + element.Name + "}"
 		if element.Value != "" {
 			value = "{" + element.Name + ": " + element.Value + "}"
