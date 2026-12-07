@@ -279,6 +279,7 @@
         <button type="button" data-metadata="key">Add Key</button>
         <button type="button" data-metadata="tempo">Add Tempo</button>
         <button type="button" data-metadata="capo">Add Capo</button>
+        <button id="save" type="button">Save</button>
       </div>
       <textarea id="source" name="source" spellcheck="false" hx-post="/render"
         hx-trigger="input changed delay:120ms, load" hx-target="#preview" hx-swap="innerHTML">{title: Untitled}
@@ -296,6 +297,7 @@
   <script>
     const source = document.querySelector("#source");
     const fixButton = document.querySelector("#fix");
+    const saveButton = document.querySelector("#save");
     const printButton = document.querySelector("#print");
     const metadataButtons = document.querySelectorAll("[data-metadata]");
     const error = document.querySelector("#error");
@@ -306,6 +308,14 @@
         button.hidden = directive.test(source.value);
       });
     }
+    function getMetadata(name) {
+      const aliases = name === "title" ? "(?:title|t)" : name;
+      const directive = new RegExp("^[ \\t]*\\{[ \\t]*" + aliases + "[ \\t]*:[ \\t]*([^\\r\\n}]*)\\}[ \\t]*$", "im");
+      return source.value.match(directive)?.[1].trim() || "";
+    }
+    function filenamePart(value, fallback) {
+      return value.trim().replace(/[<>:"/\\|?*\u0000-\u001F]/g, "_").replace(/[. ]+$/g, "") || fallback;
+    }
     source.addEventListener("input", updateMetadataButtons);
     updateMetadataButtons();
     document.body.addEventListener("htmx:afterRequest", event => {
@@ -313,6 +323,19 @@
     });
     document.body.addEventListener("htmx:responseError", event => {
       if (event.detail.elt === source) error.textContent = event.detail.xhr.responseText;
+    });
+    saveButton.addEventListener("click", () => {
+      const file = new Blob([source.value], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      const title = filenamePart(getMetadata("title"), "Untitled");
+      const artist = filenamePart(getMetadata("artist"), "Unknown Artist");
+      link.download = `${title} - ${artist}.txt`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
     });
     printButton.addEventListener("click", () => window.print());
     metadataButtons.forEach(button => {

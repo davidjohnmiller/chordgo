@@ -71,6 +71,11 @@ func TestEditorHandlerServesLivePreview(t *testing.T) {
 		!strings.Contains(pageBody, `data-metadata="key">Add Key</button>`) ||
 		!strings.Contains(pageBody, `data-metadata="tempo">Add Tempo</button>`) ||
 		!strings.Contains(pageBody, `data-metadata="capo">Add Capo</button>`) ||
+		!strings.Contains(pageBody, `<button id="save" type="button">Save</button>`) ||
+		!strings.Contains(pageBody, `new Blob([source.value], { type: "text/plain;charset=utf-8" })`) ||
+		!strings.Contains(pageBody, `filenamePart(getMetadata("title"), "Untitled")`) ||
+		!strings.Contains(pageBody, `filenamePart(getMetadata("artist"), "Unknown Artist")`) ||
+		!strings.Contains(pageBody, "link.download = `${title} - ${artist}.txt`") ||
 		!strings.Contains(pageBody, `button.hidden = directive.test(source.value)`) ||
 		!strings.Contains(pageBody, `source.setSelectionRange(cursor, cursor)`) ||
 		!strings.Contains(pageBody, `<button id="print"`) ||
